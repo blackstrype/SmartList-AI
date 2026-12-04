@@ -142,7 +142,18 @@ Cloud Functions need the project on the **Blaze** (pay as you go) plan.
 
 The model is set by `GEMINI_MODEL` in [`functions/.env`](functions/.env) (currently `gemini-3.6-flash`). Change it there, for example to `gemini-3.5-flash-lite`, and deploy again.
 
-The GitHub Actions workflows deploy **Hosting only**. Deploy the functions yourself whenever `functions/` changes.
+On every merge to `main`, GitHub Actions redeploys the functions automatically when `functions/` or `firebase.json` changed, then deploys Hosting. It uses the same `FIREBASE_SERVICE_ACCOUNT_SMARTLIST_AI_FC1D3` service account as Hosting, which needs these extra IAM roles (one-time setup, replace `SA_EMAIL` with the account's email from the IAM page):
+
+```bash
+for role in roles/cloudfunctions.admin roles/run.admin roles/iam.serviceAccountUser \
+            roles/secretmanager.viewer roles/artifactregistry.reader \
+            roles/firebaseextensions.viewer roles/serviceusage.serviceUsageConsumer; do
+  gcloud projects add-iam-policy-binding smartlist-ai-fc1d3 \
+    --member="serviceAccount:SA_EMAIL" --role="$role" --condition=None
+done
+```
+
+Pull request previews still deploy Hosting only, against the live functions.
 
 ### Running the functions locally
 
