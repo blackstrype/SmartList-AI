@@ -96,10 +96,11 @@ The build output will be stored in the `/dist` folder, ready for deployment.
 ```bash
 npm test                     # React app (Vitest)
 npm test --prefix functions  # Cloud Functions (node:test)
+npm test --prefix mcp-server # Claude Desktop MCP server (node:test)
 npm run lint
 ```
 
-GitHub Actions runs all three on every pull request before building the preview.
+GitHub Actions runs all of them on every pull request before building the preview.
 
 ---
 
@@ -117,7 +118,7 @@ How it fits together:
 1. The browser turns speech into text with the Web Speech API (or you type the command).
 2. The app calls `interpretVoiceCommand` with the Firebase SDK, which attaches the signed-in user's ID token. Requests without a signed-in user are rejected with `unauthenticated`.
 3. The function asks Gemini for JSON that matches a fixed schema, then validates it: categories and shops must come from the app's lists, recurrence is snapped to 0, 3, 7, 14 or 30 days, and at most 10 items are returned.
-4. The function adds the items to the signed-in user's list in Firestore. It builds each document with [`functions/lib/items.js`](functions/lib/items.js), the same code the MCP server's `add_grocery_item` tool uses, so voice and MCP items look identical. The app shows them through its live Firestore listener and caches each item's category and shop locally.
+4. The function adds the items to the signed-in user's list in Firestore. It builds each document with [`functions/lib/items.js`](functions/lib/items.js), the same code the MCP server's `add_grocery_item` tool uses, so voice and MCP items look identical (MCP items can also carry a quantity, a specific store, notes and a reminder). The app shows them through its live Firestore listener and caches each item's category and shop locally.
 5. If the function can't be reached, a simple offline parser handles basic "add X every N days" commands so the list still works.
 
 The Gemini API key is stored in Cloud Secret Manager and is only read by the functions. It never ships to the browser.
@@ -165,6 +166,12 @@ firebase emulators:start --only functions
 # in another terminal
 VITE_USE_FUNCTIONS_EMULATOR=true npm run dev
 ```
+
+---
+
+## Claude Desktop (MCP server)
+
+[`mcp-server/`](mcp-server) lets Claude Desktop manage your list in conversation: say "I need to buy oranges" and Claude checks your history, asks what's missing (quantity, shop or store, how often, a reminder) and adds the item. It signs in as you with `npm run login`, so the same Firestore rules apply as on the website, and it reaches Gemini only through the `categorizeItem` Cloud Function. Setup steps are in [mcp-server/README.md](mcp-server/README.md).
 
 ---
 

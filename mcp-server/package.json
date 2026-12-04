@@ -1,6 +1,6 @@
 {
   "name": "smartlist-mcp-server",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "description": "Model Context Protocol server for SmartList AI grocery list integration",
   "main": "index.js",
   "type": "module",
@@ -8,11 +8,13 @@
     "node": ">=24"
   },
   "scripts": {
-    "start": "node index.js"
+    "start": "node index.js",
+    "login": "node login.js",
+    "logout": "node logout.js",
+    "test": "node --test"
   },
   "dependencies": {
-    "@modelcontextprotocol/sdk": "^1.0.1",
-    "dotenv": "^16.4.5",
-    "firebase": "^11.3.1"
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "zod": "^4.6.7"
   }
 }
