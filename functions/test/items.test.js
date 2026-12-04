@@ -2,15 +2,15 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildNewItem, resolveCategory } from '../lib/items.js';
 
-test('resolveCategory fills gaps from the keyword map', () => {
-  assert.deepEqual(resolveCategory('Organic Milk', undefined, undefined), { category: 'Dairy & Eggs', location: 'Supermarché' });
-  assert.deepEqual(resolveCategory('Organic Milk', 'Pantry', undefined), { category: 'Pantry', location: 'Supermarché' });
-  assert.deepEqual(resolveCategory('Dragonfruit', undefined, undefined), { category: 'Other', location: 'Supermarché' });
-  assert.deepEqual(resolveCategory('Baguette', 'Bakery', 'Boulangerie'), { category: 'Bakery', location: 'Boulangerie' });
+test('resolveCategory keeps valid values and never guesses from the name', () => {
+  assert.deepEqual(resolveCategory('Bakery', 'Boulangerie'), { category: 'Bakery', location: 'Boulangerie' });
+  assert.deepEqual(resolveCategory('Pantry', undefined), { category: 'Pantry', location: 'Supermarché' });
+  assert.deepEqual(resolveCategory(undefined, undefined), { category: 'Other', location: 'Supermarché' });
+  assert.deepEqual(resolveCategory('Snacks', 'Mars'), { category: 'Other', location: 'Supermarché' });
 });
 
 test('buildNewItem builds an MCP-style document', () => {
-  const doc = buildNewItem({ name: '  Coffee beans ', intervalDays: 12, now: 1000 });
+  const doc = buildNewItem({ name: '  Coffee beans ', intervalDays: 12, category: 'Pantry', location: 'Epicerie', now: 1000 });
   assert.deepEqual(doc, {
     name: 'Coffee beans',
     checked: false,

@@ -1,6 +1,6 @@
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { snapInterval, parseVoiceCommandFallback } from '../utils/voice';
-import { lookupCategory, saveToCategoryMap } from '../utils/categoryCache';
+import { lookupCategory, saveCategory } from '../utils/categoryCache';
 
 describe('snapInterval', () => {
   it('snaps to the standard periods', () => {
@@ -26,21 +26,21 @@ describe('parseVoiceCommandFallback', () => {
 describe('category cache', () => {
   beforeEach(() => localStorage.clear());
 
-  it('uses the built-in map by keyword', () => {
-    expect(lookupCategory('Organic Milk 2%')).toEqual({ category: 'Dairy & Eggs', location: 'Supermarché' });
+  it('has no built-in guesses', () => {
+    expect(lookupCategory('Organic Milk')).toBeNull();
     expect(lookupCategory('Dragonfruit')).toBeNull();
   });
 
-  it('remembers saved entries and prefers exact matches', () => {
-    saveToCategoryMap('dragonfruit', { category: 'Produce', location: 'Primeur' });
-    expect(lookupCategory('DragonFruit')).toEqual({ category: 'Produce', location: 'Primeur' });
-
-    saveToCategoryMap('peanut butter', { category: 'Pantry', location: 'Épicerie' });
-    expect(lookupCategory('Peanut Butter')).toEqual({ category: 'Pantry', location: 'Épicerie' });
+  it('remembers what Gemini said, by exact item name', () => {
+    saveCategory('Dragonfruit ', { category: 'Produce', location: 'Primeur' });
+    expect(lookupCategory('dragonfruit')).toEqual({ category: 'Produce', location: 'Primeur' });
+    // No substring matching: a different item is a cache miss
+    expect(lookupCategory('Dragonfruit juice')).toBeNull();
   });
 
   it('survives a corrupted cache', () => {
     localStorage.setItem('smartlist_category_map', '{bad json');
-    expect(lookupCategory('milk')).toEqual({ category: 'Dairy & Eggs', location: 'Supermarché' });
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    expect(lookupCategory('milk')).toBeNull();
   });
 });

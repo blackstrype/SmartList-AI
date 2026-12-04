@@ -108,7 +108,7 @@ describe('Gemini voice commands', () => {
     expect(firestore.addDoc.mock.calls[0][1]).toMatchObject({
       name: 'Organic milk',
       intervalDays: 7,
-      category: 'Dairy & Eggs', // from the local cache, no AI needed
+      category: 'Other', // Gemini unreachable and nothing cached: no hard-coded guess
     });
     expect(await screen.findByText(/Offline parse/)).toBeInTheDocument();
   });

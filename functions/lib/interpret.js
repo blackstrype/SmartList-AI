@@ -81,7 +81,7 @@ export function buildVoicePrompt(transcript, lang) {
 
 For each item give:
 1. "name": the item, capitalised, in the language the user spoke (for example "Baguette" in French, "Whole Wheat Bread" in English). Drop filler like "some", "to my list", "hey Google".
-2. "category": one of ${CATEGORIES.map((c) => `"${c}"`).join(', ')}.
+2. "category": one of ${CATEGORIES.map((c) => `"${c}"`).join(', ')}. Make an educated guess for any food or household product, including brands, regional or unusual items; use "Other" only for things that fit none of them.
 3. "location": one of ${LOCATIONS.map((l) => `"${l}"`).join(', ')}.
 ${LOCATION_GUIDE}
 4. "intervalDays": how often the item should come back on the list. Use 0 when no recurrence is mentioned. Otherwise snap to the closest of 3, 7, 14, 30:
@@ -100,6 +100,7 @@ Transcript: ${JSON.stringify(transcript)}`;
 export function buildCategoryPrompt(name) {
   return `Categorise the grocery item ${JSON.stringify(name)}.
 "category" must be one of ${CATEGORIES.map((c) => `"${c}"`).join(', ')}.
+Make an educated guess even for brands, regional or unusual items; use "Other" only if it fits none of them.
 "location" must be one of ${LOCATIONS.map((l) => `"${l}"`).join(', ')}.
 ${LOCATION_GUIDE}`;
 }

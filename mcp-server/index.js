@@ -68,7 +68,7 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
       },
       {
         name: "add_grocery_item",
-        description: "Adds a new grocery item to the shopping list with optional recurrence interval, location, and category.",
+        description: "Adds a new grocery item to the shopping list. Always pass your best guess for category and location; there is no automatic lookup.",
         inputSchema: {
           type: "object",
           properties: {
@@ -83,11 +83,13 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
             },
             location: {
               type: "string",
-              description: "The store location (e.g. 'Primeur', 'Boulangerie', 'Boucherie', 'Épicerie', 'Supermarché'). If not provided, it will match standard defaults based on name."
+              enum: ["Primeur", "Boulangerie", "Boucherie", "Épicerie", "Supermarché"],
+              description: "The French shop where it is usually bought. Infer it yourself from the item: Primeur (fruit, veg, eggs), Boulangerie (bread, pastries), Boucherie (meat, fish), Épicerie (dry goods, coffee, spices, tins), Supermarché (dairy, household). Defaults to Supermarché."
             },
             category: {
               type: "string",
-              description: "The category (e.g. 'Produce', 'Dairy & Eggs', 'Bakery', 'Meat & Seafood', 'Pantry', 'Household', 'Other'). If not provided, it will match standard defaults based on name."
+              enum: ["Produce", "Dairy & Eggs", "Bakery", "Meat & Seafood", "Pantry", "Household", "Other"],
+              description: "The category. Infer it yourself from the item name (make an educated guess). Defaults to Other."
             }
           },
           required: ["name"]

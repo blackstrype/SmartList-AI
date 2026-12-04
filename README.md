@@ -10,7 +10,7 @@ SmartList AI is a predictive, real-time grocery list assistant. It stores your l
 - **Predictive Recurrence Engine**: Set item recurrences to standard intervals (3 days, 7 days, 14 days, or 30 days). Checked items automatically reappear on your list when their recurrence period elapses.
 - **Time Travel (testing tool)**: Fast-forward the calendar by +1, +3 or +7 days to check that recurring items come back when they should.
 - **Gemini Voice Commands**: Speak or type a command in English or French (e.g. *"add whole wheat bread every 7 days"* or *"ajoute une baguette tous les jours"*). The transcript goes to Gemini through a Cloud Function, which returns each item's name, category, shop and recurrence as structured JSON, and the app adds them to your list.
-- **AI Categorisation Cache**: Items you add by hand are categorised from a local cache first. Only unknown items are sent to Gemini, and the answer (along with anything Gemini categorised from a voice command) is cached so the same item never costs a second call.
+- **AI Categorisation**: Gemini makes an educated guess at the category and shop for every new item; there is no fixed keyword list. Each answer (from the add form or a voice command) is cached in the browser by item name, so the same item never costs a second call.
 - **Location Sorting**: Orders your list by shop to shorten your route (Primeur first, then Boulangerie, Boucherie, Épicerie, Supermarché).
 - **Dismissible Alerts**: Modern toast notification system and a welcome guide equipped with timeout-fading and instant dismissal options.
 
