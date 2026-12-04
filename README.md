@@ -140,7 +140,7 @@ Cloud Functions need the project on the **Blaze** (pay as you go) plan.
    firebase deploy --only functions
    ```
 
-The model defaults to `gemini-3.6-flash`. To use another one, set `GEMINI_MODEL` in `functions/.env` (for example `GEMINI_MODEL=gemini-3.5-flash-lite`) and deploy again.
+The model is set by `GEMINI_MODEL` in [`functions/.env`](functions/.env) (currently `gemini-3.6-flash`). Change it there, for example to `gemini-3.5-flash-lite`, and deploy again.
 
 The GitHub Actions workflows deploy **Hosting only**. Deploy the functions yourself whenever `functions/` changes.
 
