@@ -135,4 +135,25 @@ describe('Gemini voice commands', () => {
     expect(await screen.findByText(/didn't find any grocery items/)).toBeInTheDocument();
     expect(firestore.addDoc).not.toHaveBeenCalled();
   });
+
+  it('tells Brave users that voice input is unavailable', () => {
+    // Brave ships a SpeechRecognition that always fails, so it must not be used
+    const start = vi.fn();
+    window.webkitSpeechRecognition = vi.fn(function () { this.start = start; });
+    Object.defineProperty(navigator, 'brave', { value: { isBrave: () => Promise.resolve(true) }, configurable: true });
+    try {
+      render(<App />);
+      fireEvent.click(screen.getByRole('button', { name: /Gemini Voice/i }));
+      expect(screen.getByText(/Brave doesn't support voice input/)).toBeInTheDocument();
+
+      // Clicking the mic keeps the explanation instead of starting a doomed recording
+      const mic = screen.getByText('Microphone Ready').closest('div').previousElementSibling;
+      fireEvent.click(mic);
+      expect(start).not.toHaveBeenCalled();
+      expect(screen.getByText(/Brave doesn't support voice input/)).toBeInTheDocument();
+    } finally {
+      delete navigator.brave;
+      delete window.webkitSpeechRecognition;
+    }
+  });
 });

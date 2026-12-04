@@ -16,6 +16,11 @@ import { snapInterval, parseVoiceCommandFallback } from './utils/voice';
 import { lookupCategory, saveToCategoryMap } from './utils/categoryCache';
 import { interpretVoiceCommand, categorizeItem } from './services/ai';
 
+// Brave exposes the Web Speech API but disables the speech service behind it,
+// so recognition fails immediately with a "network" error.
+const isBraveBrowser = () => typeof navigator !== 'undefined' && !!navigator.brave;
+const BRAVE_VOICE_MESSAGE = "Brave doesn't support voice input. Use Chrome or Safari to speak, or type the command below.";
+
 // Pre-configured typical items for the simulation
 const INITIAL_ITEMS = [
   { id: '1', name: 'Organic Milk 2%', checked: false, category: 'Dairy & Eggs', location: 'Supermarché', frequencyCount: 14, intervalDays: 7, lastAdded: getCurrentAppTime() - (6 * 24 * 60 * 60 * 1000), autoAdded: false },
@@ -46,11 +51,12 @@ export default function App() {
   const [sortMethod, setSortMethod] = useState('none'); // 'none' | 'location' | 'alphabetical'
   const [isVoiceActive, setIsVoiceActive] = useState(false);
   const [voiceResultText, setVoiceResultText] = useState('');
-  const [voiceStatus, setVoiceStatus] = useState(() =>
-    (window.SpeechRecognition || window.webkitSpeechRecognition)
+  const [voiceStatus, setVoiceStatus] = useState(() => {
+    if (isBraveBrowser()) return BRAVE_VOICE_MESSAGE;
+    return (window.SpeechRecognition || window.webkitSpeechRecognition)
       ? 'Click mic to speak to Gemini...'
-      : 'Voice input is not supported in this browser. Type the command below instead.'
-  );
+      : 'Voice input is not supported in this browser. Type the command below instead.';
+  });
   const [voiceLang, setVoiceLang] = useState('en-US'); // 'en-US' | 'fr-FR'
   const [uiTimeShift, setUiTimeShift] = useState(0); // Simulated time engine days elapsed (UI only)
   const [notifications, setNotifications] = useState([]);
@@ -257,7 +263,7 @@ export default function App() {
   useEffect(() => {
     // Initialize Web Speech API if supported
     const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (SpeechRecognition) {
+    if (SpeechRecognition && !isBraveBrowser()) {
       const rec = new SpeechRecognition();
       rec.continuous = false;
       rec.interimResults = false;
@@ -286,7 +292,9 @@ export default function App() {
         } else if (errType === 'audio-capture') {
           friendlyMsg = "Microphone hardware capture failed. Check your connection or busy state.";
         } else if (errType === 'network') {
-          friendlyMsg = "Speech recognition needs a network connection in Chrome and Safari. Check your connection, or type the command below.";
+          friendlyMsg = isBraveBrowser()
+            ? BRAVE_VOICE_MESSAGE
+            : "Speech recognition needs a network connection in Chrome and Safari. Check your connection, or type the command below.";
         } else {
           friendlyMsg = `Microphone error (${errType}). You can type the command below instead.`;
         }
@@ -364,7 +372,9 @@ export default function App() {
       setVoiceResultText('');
       setVoiceStatus('Warming up Microphone...');
       if (!recognitionRef.current) {
-        setVoiceStatus('Voice input could not start in this browser. Type the command below instead.');
+        setVoiceStatus(isBraveBrowser()
+          ? BRAVE_VOICE_MESSAGE
+          : 'Voice input could not start in this browser. Type the command below instead.');
         return;
       }
       try {
