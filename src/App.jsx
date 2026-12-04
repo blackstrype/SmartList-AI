@@ -13,7 +13,7 @@ import AnalyticsTab from './components/AnalyticsTab';
 import Footer from './components/Footer';
 import { getCurrentAppTime, setGlobalTimeShift, getGlobalTimeShift } from './utils/timeProvider';
 import { snapInterval, parseVoiceCommandFallback } from './utils/voice';
-import { lookupCategory, saveToCategoryMap } from './utils/categoryCache';
+import { lookupCategory, saveCategory } from './utils/categoryCache';
 import { interpretVoiceCommand, categorizeItem } from './services/ai';
 
 // Brave exposes the Web Speech API but disables the speech service behind it,
@@ -139,13 +139,12 @@ export default function App() {
   }, [dismissNotification]);
 
   const addItemDirectly = async (name, days, isVoice = false, resolvedCategory = null, resolvedLocation = null) => {
-    // Determine category and location based on simple name-matching database lookup if not pre-resolved
+    // Category and location come from Gemini (cached per item name) unless already resolved
     let category = resolvedCategory;
     let location = resolvedLocation;
 
     if (!resolvedCategory || !resolvedLocation) {
-      const lowerName = name.toLowerCase();
-      // 1. Local cache (built-in map + anything Gemini categorised before)
+      // 1. Local cache of what Gemini categorised before
       let resolved = lookupCategory(name);
 
       // 2. Ask Gemini (through the Cloud Function) for unknown items, then cache it
@@ -154,7 +153,7 @@ export default function App() {
           const aiResult = await categorizeItem(name);
           if (aiResult?.category && aiResult?.location) {
             resolved = { category: aiResult.category, location: aiResult.location };
-            saveToCategoryMap(lowerName, resolved);
+            saveCategory(name, resolved);
           }
         } catch (err) {
           console.warn("AI Categorization failed, defaulting.", err);
@@ -208,15 +207,16 @@ export default function App() {
     addNotification(`Added (offline parser): ${name} ${intervalDays > 0 ? `(every ${intervalDays}d)` : ''}`);
   };
 
-  // Sends the transcript to Gemini through the interpretVoiceCommand Cloud Function
-  // and applies the structured result to the list.
+  // Sends the transcript to the interpretVoiceCommand Cloud Function, which parses
+  // it with Gemini and adds the items to this user's list in Firestore. The
+  // Firestore listener above then shows them.
   const processVoiceCommand = async (text) => {
     setIsGeminiParsing(true);
     setVoiceStatus(`Gemini is interpreting: "${text}"...`);
 
     let parsedItems;
     try {
-      parsedItems = await interpretVoiceCommand(text, voiceLang);
+      parsedItems = await interpretVoiceCommand(text, voiceLang, getCurrentAppTime());
     } catch (err) {
       console.warn("Gemini voice interpretation failed. Using the offline parser:", err);
       await processVoiceCommandFallback(text);
@@ -230,11 +230,10 @@ export default function App() {
         return;
       }
 
-      await Promise.all(parsedItems.map((item) => {
-        // Gemini's categorisation feeds the same cache the manual add form uses
-        saveToCategoryMap(item.name.toLowerCase(), { category: item.category, location: item.location });
-        return addItemDirectly(item.name, snapInterval(item.intervalDays), true, item.category, item.location);
-      }));
+      // Gemini's categorisation feeds the same cache the manual add form uses
+      parsedItems.forEach((item) => {
+        saveCategory(item.name, { category: item.category, location: item.location });
+      });
 
       const summary = parsedItems
         .map((i) => (i.intervalDays > 0 ? `${i.name} (every ${i.intervalDays}d)` : i.name))

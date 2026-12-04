@@ -89,3 +89,12 @@ Once connected, you can talk or type directly to your AI Assistant:
   - The agent will call `get_grocery_list` and read the items to you.
 - *"I've bought the bananas."*
   - The agent will retrieve the ID of the bananas and call `toggle_grocery_item` with `checked: true`.
+
+---
+
+## Shared item logic
+
+`add_grocery_item` has no keyword lookup: the calling agent should pass its best guess for `category` and `location` (both are enums in the tool schema; missing values become `Other` / `Supermarché`). It builds its Firestore document with [`../functions/lib/items.js`](../functions/lib/items.js), the same module the `interpretVoiceCommand` Cloud Function uses for Gemini voice commands. Keep the `functions/` folder next to `mcp-server/` when running it.
+
+The app's Firestore rules only let a signed-in user write items that carry their own `userId`. Set `SMARTLIST_USER_ID` in `../.env.local` to stamp new items with your uid; writes from this server will still be refused by those rules until it signs in as that user.
+

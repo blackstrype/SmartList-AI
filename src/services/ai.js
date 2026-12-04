@@ -5,9 +5,11 @@ import { functions } from '../firebase';
 // and reject anyone who is not signed in. The Firebase SDK attaches the user's
 // ID token automatically.
 
-export const interpretVoiceCommand = async (transcript, lang) => {
+// Parses the transcript with Gemini AND adds the items to the signed-in user's
+// list on the server. Returns the items that were added (with their new ids).
+export const interpretVoiceCommand = async (transcript, lang, now) => {
   const call = httpsCallable(functions, 'interpretVoiceCommand');
-  const { data } = await call({ transcript, lang });
+  const { data } = await call({ transcript, lang, now });
   return Array.isArray(data?.items) ? data.items : [];
 };
 

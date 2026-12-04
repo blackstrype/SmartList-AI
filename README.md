@@ -10,7 +10,7 @@ SmartList AI is a predictive, real-time grocery list assistant. It stores your l
 - **Predictive Recurrence Engine**: Set item recurrences to standard intervals (3 days, 7 days, 14 days, or 30 days). Checked items automatically reappear on your list when their recurrence period elapses.
 - **Time Travel (testing tool)**: Fast-forward the calendar by +1, +3 or +7 days to check that recurring items come back when they should.
 - **Gemini Voice Commands**: Speak or type a command in English or French (e.g. *"add whole wheat bread every 7 days"* or *"ajoute une baguette tous les jours"*). The transcript goes to Gemini through a Cloud Function, which returns each item's name, category, shop and recurrence as structured JSON, and the app adds them to your list.
-- **AI Categorisation Cache**: Items you add by hand are categorised from a local cache first. Only unknown items are sent to Gemini, and the answer (along with anything Gemini categorised from a voice command) is cached so the same item never costs a second call.
+- **AI Categorisation**: Gemini makes an educated guess at the category and shop for every new item; there is no fixed keyword list. Each answer (from the add form or a voice command) is cached in the browser by item name, so the same item never costs a second call.
 - **Location Sorting**: Orders your list by shop to shorten your route (Primeur first, then Boulangerie, Boucherie, Épicerie, Supermarché).
 - **Dismissible Alerts**: Modern toast notification system and a welcome guide equipped with timeout-fading and instant dismissal options.
 
@@ -109,7 +109,7 @@ Voice and AI categorisation run through two callable Cloud Functions in [`functi
 
 | Function | Input | Output |
 | --- | --- | --- |
-| `interpretVoiceCommand` | `{ transcript, lang }` (`lang` is `en-US` or `fr-FR`) | `{ items: [{ name, category, location, intervalDays }] }` |
+| `interpretVoiceCommand` | `{ transcript, lang, now? }` (`lang` is `en-US` or `fr-FR`) | Adds the items to the caller's list and returns `{ items: [{ id, name, category, location, intervalDays }] }` |
 | `categorizeItem` | `{ name }` | `{ category, location }` |
 
 How it fits together:
@@ -117,7 +117,7 @@ How it fits together:
 1. The browser turns speech into text with the Web Speech API (or you type the command).
 2. The app calls `interpretVoiceCommand` with the Firebase SDK, which attaches the signed-in user's ID token. Requests without a signed-in user are rejected with `unauthenticated`.
 3. The function asks Gemini for JSON that matches a fixed schema, then validates it: categories and shops must come from the app's lists, recurrence is snapped to 0, 3, 7, 14 or 30 days, and at most 10 items are returned.
-4. The app writes the items to Firestore and caches each item's category and shop locally.
+4. The function adds the items to the signed-in user's list in Firestore. It builds each document with [`functions/lib/items.js`](functions/lib/items.js), the same code the MCP server's `add_grocery_item` tool uses, so voice and MCP items look identical. The app shows them through its live Firestore listener and caches each item's category and shop locally.
 5. If the function can't be reached, a simple offline parser handles basic "add X every N days" commands so the list still works.
 
 The Gemini API key is stored in Cloud Secret Manager and is only read by the functions. It never ships to the browser.

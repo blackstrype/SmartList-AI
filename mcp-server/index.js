@@ -9,6 +9,7 @@ import { getFirestore, collection, doc, getDocs, addDoc, updateDoc, deleteDoc, q
 import dotenv from "dotenv";
 import path from "path";
 import { fileURLToPath } from "url";
+import { buildNewItem, snapInterval } from "../functions/lib/items.js";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -35,48 +36,10 @@ if (!firebaseConfig.apiKey || !firebaseConfig.projectId) {
 const app = initializeApp(firebaseConfig);
 const db = getFirestore(app);
 
-// Category and location auto-mapping dictionary matching the main app
-const CATEGORY_MAP = {
-  milk: { category: "Dairy & Eggs", location: "Supermarché" },
-  egg: { category: "Dairy & Eggs", location: "Primeur" },
-  cheese: { category: "Dairy & Eggs", location: "Supermarché" },
-  butter: { category: "Dairy & Eggs", location: "Supermarché" },
-  yogurt: { category: "Dairy & Eggs", location: "Supermarché" },
-  cream: { category: "Dairy & Eggs", location: "Supermarché" },
-  bread: { category: "Bakery", location: "Boulangerie" },
-  croissant: { category: "Bakery", location: "Boulangerie" },
-  bagel: { category: "Bakery", location: "Boulangerie" },
-  apple: { category: "Produce", location: "Primeur" },
-  banana: { category: "Produce", location: "Primeur" },
-  berry: { category: "Produce", location: "Primeur" },
-  spinach: { category: "Produce", location: "Primeur" },
-  tomato: { category: "Produce", location: "Primeur" },
-  avocado: { category: "Produce", location: "Primeur" },
-  steak: { category: "Meat & Seafood", location: "Boucherie" },
-  chicken: { category: "Meat & Seafood", location: "Boucherie" },
-  salmon: { category: "Meat & Seafood", location: "Boucherie" },
-  shrimp: { category: "Meat & Seafood", location: "Boucherie" },
-  paper: { category: "Household", location: "Supermarché" },
-  napkin: { category: "Household", location: "Supermarché" },
-  soap: { category: "Household", location: "Supermarché" },
-  shampoo: { category: "Household", location: "Supermarché" },
-  pasta: { category: "Pantry", location: "Épicerie" },
-  sauce: { category: "Pantry", location: "Épicerie" },
-  rice: { category: "Pantry", location: "Épicerie" },
-  cereal: { category: "Pantry", location: "Épicerie" },
-  coffee: { category: "Pantry", location: "Épicerie" }
-};
-
-const CATEGORY_ENTRIES = Object.entries(CATEGORY_MAP);
-
-// Helper to snap intervals to standard periods [0, 3, 7, 14, 30]
-const snapInterval = (days) => {
-  if (days === undefined || days === null || days <= 0) return 0;
-  if (days <= 4) return 3;
-  if (days <= 10) return 7;
-  if (days <= 21) return 14;
-  return 30;
-};
+// Item-building logic is shared with the interpretVoiceCommand Cloud Function,
+// so items added here and by Gemini voice commands look exactly the same.
+// Optional: SMARTLIST_USER_ID in ../.env.local sets the owner of new items.
+const OWNER_UID = process.env.SMARTLIST_USER_ID || undefined;
 
 // Initialize MCP Server instance
 const server = new Server(
@@ -105,7 +68,7 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
       },
       {
         name: "add_grocery_item",
-        description: "Adds a new grocery item to the shopping list with optional recurrence interval, location, and category.",
+        description: "Adds a new grocery item to the shopping list. Always pass your best guess for category and location; there is no automatic lookup.",
         inputSchema: {
           type: "object",
           properties: {
@@ -120,11 +83,13 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
             },
             location: {
               type: "string",
-              description: "The store location (e.g. 'Primeur', 'Boulangerie', 'Boucherie', 'Épicerie', 'Supermarché'). If not provided, it will match standard defaults based on name."
+              enum: ["Primeur", "Boulangerie", "Boucherie", "Épicerie", "Supermarché"],
+              description: "The French shop where it is usually bought. Infer it yourself from the item: Primeur (fruit, veg, eggs), Boulangerie (bread, pastries), Boucherie (meat, fish), Épicerie (dry goods, coffee, spices, tins), Supermarché (dairy, household). Defaults to Supermarché."
             },
             category: {
               type: "string",
-              description: "The category (e.g. 'Produce', 'Dairy & Eggs', 'Bakery', 'Meat & Seafood', 'Pantry', 'Household', 'Other'). If not provided, it will match standard defaults based on name."
+              enum: ["Produce", "Dairy & Eggs", "Bakery", "Meat & Seafood", "Pantry", "Household", "Other"],
+              description: "The category. Infer it yourself from the item name (make an educated guess). Defaults to Other."
             }
           },
           required: ["name"]
@@ -229,35 +194,14 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
       }
 
       case "add_grocery_item": {
-        const itemName = args.name.trim();
-        const intervalDays = snapInterval(args.intervalDays !== undefined ? args.intervalDays : 0);
-        let category = args.category || "Other";
-        let location = args.location || "Supermarché";
-
-        // Auto-match category and location if not explicitly provided
-        if (!args.category || !args.location) {
-          const lowerName = itemName.toLowerCase();
-          for (let i = 0; i < CATEGORY_ENTRIES.length; i++) {
-            const entry = CATEGORY_ENTRIES[i];
-            if (lowerName.includes(entry[0])) {
-              if (!args.category) category = entry[1].category;
-              if (!args.location) location = entry[1].location;
-              break;
-            }
-          }
-        }
-
-        const newItem = {
-          name: itemName,
-          checked: false,
-          category,
-          location,
-          frequencyCount: 1,
-          intervalDays,
-          lastAdded: Date.now(),
-          autoAdded: false,
-          createdAt: Date.now()
-        };
+        const newItem = buildNewItem({
+          name: args.name,
+          intervalDays: args.intervalDays,
+          category: args.category,
+          location: args.location,
+          userId: OWNER_UID,
+        });
+        const { name: itemName, location, category, intervalDays } = newItem;
 
         const docRef = await addDoc(colRef, newItem);
         return {
