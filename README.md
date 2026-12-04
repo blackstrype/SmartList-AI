@@ -153,6 +153,8 @@ for role in roles/cloudfunctions.admin roles/run.admin roles/iam.serviceAccountU
 done
 ```
 
+To redeploy everything by hand, open **Actions → Deploy to Firebase on merge → Run workflow** on `main`.
+
 Pull request previews still deploy Hosting only, against the live functions.
 
 ### Running the functions locally
