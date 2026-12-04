@@ -11,5 +11,7 @@ export default defineConfig({
   test: {
     environment: 'jsdom',
     setupFiles: ['./vitest.setup.js'],
+    // functions/ has its own node:test suite (npm test --prefix functions)
+    include: ['src/**/*.test.{js,jsx}'],
   }
 })

@@ -20,11 +20,11 @@ export default function WelcomeBanner({ showWelcome, handleDismissWelcome }) {
           <Sparkles className="w-5 h-5 text-amber-200 animate-pulse" /> Welcome to your SmartList AI Prototype!
         </h2>
         <p className="text-sm text-amber-50 opacity-90 leading-relaxed mb-4">
-          We are simulating a production Google Keep experience tailored with Google Gemini AI features. Test our <strong>"Hey Google / Gemini" voice shortcuts</strong> below, trigger the <strong>AI Location Sorter</strong>, or simulate the passage of days to trigger the <strong>Predictive Recurrence Engine</strong>!
+          Add items by voice with <strong>Gemini</strong> (try "add whole wheat bread every 7 days"), sort your list by shop with the <strong>AI Location Sorter</strong>, or fast-forward the calendar to watch the <strong>Predictive Recurrence Engine</strong> bring items back.
         </p>
         <div className="flex flex-wrap gap-2 text-xs">
-          <span className="bg-amber-400/30 px-3 py-1.5 rounded-lg border border-white/20 font-medium">✅ Real-Time Sync Simulated</span>
-          <span className="bg-amber-400/30 px-3 py-1.5 rounded-lg border border-white/20 font-medium">🤖 Simulated Gemini API</span>
+          <span className="bg-amber-400/30 px-3 py-1.5 rounded-lg border border-white/20 font-medium">✅ Real-Time Sync</span>
+          <span className="bg-amber-400/30 px-3 py-1.5 rounded-lg border border-white/20 font-medium">🤖 Gemini Voice</span>
           <span className="bg-amber-400/30 px-3 py-1.5 rounded-lg border border-white/20 font-medium">🕒 Temporal Engine Active</span>
         </div>
       </div>

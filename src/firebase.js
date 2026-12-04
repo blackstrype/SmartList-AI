@@ -1,6 +1,6 @@
 import { initializeApp } from "firebase/app";
 import { getFirestore } from "firebase/firestore";
-import { getAI, getGenerativeModel, GoogleAIBackend } from "firebase/ai";
+import { getFunctions, connectFunctionsEmulator } from "firebase/functions";
 import { getAuth, GoogleAuthProvider } from "firebase/auth";
 // Web app's Firebase configuration loaded from environment variables
 const firebaseConfig = {
@@ -19,16 +19,14 @@ const app = initializeApp(firebaseConfig);
 // Initialize Cloud Firestore and export it
 export const db = getFirestore(app);
 
-// Initialize the Gemini Developer API backend service
-export const ai = getAI(app, { backend: new GoogleAIBackend() });
+// Cloud Functions client. Gemini is only ever called from the functions in
+// /functions, so no AI key ships to the browser.
+export const functions = getFunctions(app, "us-central1");
 
-// Create and export the GenerativeModel instance with JSON mode enabled
-export const geminiModel = getGenerativeModel(ai, {
-  model: "gemini-flash-latest",
-  generationConfig: {
-    responseMimeType: "application/json"
-  }
-});
+// Point at the local emulator during development: VITE_USE_FUNCTIONS_EMULATOR=true
+if (import.meta.env.VITE_USE_FUNCTIONS_EMULATOR === "true") {
+  connectFunctionsEmulator(functions, "127.0.0.1", 5001);
+}
 
 // Initialize Authentication
 export const auth = getAuth(app);

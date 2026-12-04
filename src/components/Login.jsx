@@ -27,7 +27,7 @@ export default function Login() {
     if (!window.recaptchaVerifier) {
       window.recaptchaVerifier = new RecaptchaVerifier(auth, 'recaptcha-container', {
         'size': 'invisible',
-        'callback': (response) => {
+        'callback': () => {
           // reCAPTCHA solved
         },
         'expired-callback': () => {

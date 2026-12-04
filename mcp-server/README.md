@@ -34,7 +34,7 @@ The server exposes the following tools:
 ## Configuration & Setup
 
 ### 1. Prerequisites
-- **Node.js**: Make sure you have Node.js installed (v18+ recommended).
+- **Node.js**: Node.js 24 or newer.
 - **Credentials**: Ensure the root project directory has a valid `.env.local` file containing the Firebase configuration keys:
   ```env
   VITE_FIREBASE_API_KEY=your-api-key

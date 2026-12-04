@@ -8,10 +8,13 @@ import * as firestore from 'firebase/firestore';
 vi.mock('../firebase', () => ({
   db: {},
   auth: {},
+  functions: {},
+}));
 
-  geminiModel: {
-    generateContent: vi.fn(),
-  },
+// Gemini is reached only through Cloud Functions; mock that client module.
+vi.mock('../services/ai', () => ({
+  interpretVoiceCommand: vi.fn(),
+  categorizeItem: vi.fn(),
 }));
 
 vi.mock('firebase/firestore', () => ({
@@ -51,14 +54,10 @@ describe('App', () => {
       return vi.fn(); // Return unsubscribe function
     });
 
-    const { geminiModel } = await import('../firebase');
+    const { categorizeItem } = await import('../services/ai');
 
     // Mock the AI response for a new unknown item
-    geminiModel.generateContent.mockResolvedValueOnce({
-      response: {
-        text: () => JSON.stringify({ category: "Produce", location: "Primeur" })
-      }
-    });
+    categorizeItem.mockResolvedValueOnce({ category: "Produce", location: "Primeur" });
 
     render(<App />);
 
@@ -72,8 +71,9 @@ describe('App', () => {
 
     // Wait for the AI categorization to complete and addDoc to be called
     await waitFor(() => {
-      expect(geminiModel.generateContent).toHaveBeenCalledTimes(1);
+      expect(categorizeItem).toHaveBeenCalledTimes(1);
     });
+    expect(categorizeItem).toHaveBeenCalledWith('Dragonfruit');
 
     await waitFor(() => {
       expect(firestore.addDoc).toHaveBeenCalledTimes(1);
@@ -95,7 +95,7 @@ describe('App', () => {
     });
 
     // Verify AI was NOT called again because it was cached
-    expect(geminiModel.generateContent).toHaveBeenCalledTimes(1);
+    expect(categorizeItem).toHaveBeenCalledTimes(1);
 
     // Check that the cached categorization was used
     const addedItemData2 = firestore.addDoc.mock.calls[1][1];

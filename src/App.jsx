@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
-import { db, geminiModel, auth } from './firebase';
+import { db, auth } from './firebase';
 import { collection, doc, addDoc, updateDoc, deleteDoc, onSnapshot, writeBatch, query, where } from 'firebase/firestore';
 import { onAuthStateChanged } from 'firebase/auth';
 import Login from './components/Login';
@@ -12,15 +12,14 @@ import VoiceSandboxTab from './components/VoiceSandboxTab';
 import AnalyticsTab from './components/AnalyticsTab';
 import Footer from './components/Footer';
 import { getCurrentAppTime, setGlobalTimeShift, getGlobalTimeShift } from './utils/timeProvider';
+import { snapInterval, parseVoiceCommandFallback } from './utils/voice';
+import { lookupCategory, saveToCategoryMap } from './utils/categoryCache';
+import { interpretVoiceCommand, categorizeItem } from './services/ai';
 
-// Helper to snap intervals to standard periods [0, 3, 7, 14, 30]
-const snapInterval = (days) => {
-  if (days === undefined || days === null || days <= 0) return 0;
-  if (days <= 4) return 3;
-  if (days <= 10) return 7;
-  if (days <= 21) return 14;
-  return 30;
-};
+// Brave exposes the Web Speech API but disables the speech service behind it,
+// so recognition fails immediately with a "network" error.
+const isBraveBrowser = () => typeof navigator !== 'undefined' && !!navigator.brave;
+const BRAVE_VOICE_MESSAGE = "Brave doesn't support voice input. Use Chrome or Safari to speak, or type the command below.";
 
 // Pre-configured typical items for the simulation
 const INITIAL_ITEMS = [
@@ -33,63 +32,6 @@ const INITIAL_ITEMS = [
 ];
 
 
-// Helper to map dynamic terms to standard grocery categories
-const INITIAL_CATEGORY_MAP = {
-  milk: { category: 'Dairy & Eggs', location: 'Supermarché' },
-  cheese: { category: 'Dairy & Eggs', location: 'Supermarché' },
-  egg: { category: 'Dairy & Eggs', location: 'Primeur' },
-  yogurt: { category: 'Dairy & Eggs', location: 'Supermarché' },
-  butter: { category: 'Dairy & Eggs', location: 'Supermarché' },
-  bread: { category: 'Bakery', location: 'Boulangerie' },
-  croissant: { category: 'Bakery', location: 'Boulangerie' },
-  bagel: { category: 'Bakery', location: 'Boulangerie' },
-  apple: { category: 'Produce', location: 'Primeur' },
-  banana: { category: 'Produce', location: 'Primeur' },
-  berry: { category: 'Produce', location: 'Primeur' },
-  spinach: { category: 'Produce', location: 'Primeur' },
-  tomato: { category: 'Produce', location: 'Primeur' },
-  avocado: { category: 'Produce', location: 'Primeur' },
-  steak: { category: 'Meat & Seafood', location: 'Boucherie' },
-  chicken: { category: 'Meat & Seafood', location: 'Boucherie' },
-  salmon: { category: 'Meat & Seafood', location: 'Boucherie' },
-  shrimp: { category: 'Meat & Seafood', location: 'Boucherie' },
-  paper: { category: 'Household', location: 'Supermarché' },
-  napkin: { category: 'Household', location: 'Supermarché' },
-  soap: { category: 'Household', location: 'Supermarché' },
-  shampoo: { category: 'Household', location: 'Supermarché' },
-  pasta: { category: 'Pantry', location: 'Épicerie' },
-  sauce: { category: 'Pantry', location: 'Épicerie' },
-  rice: { category: 'Pantry', location: 'Épicerie' },
-  cereal: { category: 'Pantry', location: 'Épicerie' },
-  coffee: { category: 'Pantry', location: 'Épicerie' }
-};
-
-const getCategoryMap = () => {
-  const cached = localStorage.getItem('smartlist_category_map');
-  if (cached) {
-    try {
-      return { ...INITIAL_CATEGORY_MAP, ...JSON.parse(cached) };
-    } catch (e) {
-      console.error("Failed to parse cached category map", e);
-    }
-  }
-  return { ...INITIAL_CATEGORY_MAP };
-};
-
-const saveToCategoryMap = (key, value) => {
-  const cached = localStorage.getItem('smartlist_category_map');
-  let map = {};
-  if (cached) {
-    try {
-      map = JSON.parse(cached);
-    } catch (e) {
-      console.error("Failed to parse cached category map", e);
-    }
-  }
-  map[key] = value;
-  localStorage.setItem('smartlist_category_map', JSON.stringify(map));
-};
-
 export default function App() {
   const [user, setUser] = useState(null);
   const [authLoading, setAuthLoading] = useState(true);
@@ -98,6 +40,7 @@ export default function App() {
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, (currentUser) => {
       setUser(currentUser);
+      if (!currentUser) setItems([]);
       setAuthLoading(false);
     });
     return () => unsubscribe();
@@ -108,7 +51,12 @@ export default function App() {
   const [sortMethod, setSortMethod] = useState('none'); // 'none' | 'location' | 'alphabetical'
   const [isVoiceActive, setIsVoiceActive] = useState(false);
   const [voiceResultText, setVoiceResultText] = useState('');
-  const [voiceStatus, setVoiceStatus] = useState('Click mic to speak to Gemini...');
+  const [voiceStatus, setVoiceStatus] = useState(() => {
+    if (isBraveBrowser()) return BRAVE_VOICE_MESSAGE;
+    return (window.SpeechRecognition || window.webkitSpeechRecognition)
+      ? 'Click mic to speak to Gemini...'
+      : 'Voice input is not supported in this browser. Type the command below instead.';
+  });
   const [voiceLang, setVoiceLang] = useState('en-US'); // 'en-US' | 'fr-FR'
   const [uiTimeShift, setUiTimeShift] = useState(0); // Simulated time engine days elapsed (UI only)
   const [notifications, setNotifications] = useState([]);
@@ -124,10 +72,7 @@ export default function App() {
 
   // Sync with Firestore and seed INITIAL_ITEMS if empty
   useEffect(() => {
-    if (!user) {
-      setItems([]);
-      return;
-    }
+    if (!user) return;
     const colRef = collection(db, "items");
     const q = query(colRef, where("userId", "==", user.uid));
 
@@ -200,49 +145,24 @@ export default function App() {
 
     if (!resolvedCategory || !resolvedLocation) {
       const lowerName = name.toLowerCase();
-      const currentMap = getCategoryMap();
+      // 1. Local cache (built-in map + anything Gemini categorised before)
+      let resolved = lookupCategory(name);
 
-      const matchedKey = Object.keys(currentMap).find(key => lowerName.includes(key));
-
-      if (matchedKey) {
-        if (!resolvedCategory) category = currentMap[matchedKey].category;
-        if (!resolvedLocation) location = currentMap[matchedKey].location;
-      }
-
-      if (!matchedKey) {
-        // AI Categorization for unknown items
+      // 2. Ask Gemini (through the Cloud Function) for unknown items, then cache it
+      if (!resolved) {
         try {
-          const prompt = `Categorize the grocery item: "${name}".
-          Respond ONLY with a JSON object containing "category" and "location".
-          "category" MUST be one of: "Produce", "Dairy & Eggs", "Bakery", "Meat & Seafood", "Pantry", "Household", "Other".
-          "location" MUST be one of: "Primeur", "Boulangerie", "Boucherie", "Épicerie", "Supermarché".`;
-
-          const result = await geminiModel.generateContent(prompt);
-          const responseText = result.response.text();
-          let aiResult;
-          try {
-            aiResult = JSON.parse(responseText);
-          } catch {
-            const match = responseText.match(/\{.*\}/s);
-            if (match) {
-              aiResult = JSON.parse(match[0]);
-            }
-          }
-
-          if (aiResult && aiResult.category && aiResult.location) {
-            category = aiResult.category;
-            location = aiResult.location;
-            // Cache the result to save future token usage
-            saveToCategoryMap(lowerName, { category, location });
+          const aiResult = await categorizeItem(name);
+          if (aiResult?.category && aiResult?.location) {
+            resolved = { category: aiResult.category, location: aiResult.location };
+            saveToCategoryMap(lowerName, resolved);
           }
         } catch (err) {
           console.warn("AI Categorization failed, defaulting.", err);
         }
       }
 
-      // Fallbacks in case AI failed or matched logic didn't fully resolve
-      if (!category) category = 'Other';
-      if (!location) location = 'Supermarché';
+      if (!category) category = resolved?.category || 'Other';
+      if (!location) location = resolved?.location || 'Supermarché';
     }
 
     const newItem = {
@@ -275,110 +195,52 @@ export default function App() {
     setNewItemRecurrence(0);
   };
 
-  // Local regex-based command parser as fallback
-  const processVoiceCommandFallback = (text) => {
-    const lower = text.toLowerCase().trim();
-    let itemName;
-    let intervalDays;
-
-    const everyDaysMatch = lower.match(/(?:add|put|buy)\s+(.*?)\s+every\s+(\d+)\s+days?/i);
-    const weeklyMatch = lower.match(/(?:add|put|buy)\s+(.*?)\s+(?:weekly|every week)/i);
-    const dailyMatch = lower.match(/(?:add|put|buy)\s+(.*?)\s+(?:daily|every day)/i);
-    const simpleMatch = lower.match(/(?:add|put|buy)\s+(.*)/i);
-
-    if (everyDaysMatch) {
-      itemName = everyDaysMatch[1];
-      intervalDays = snapInterval(parseInt(everyDaysMatch[2], 10));
-    } else if (weeklyMatch) {
-      itemName = weeklyMatch[1];
-      intervalDays = 7;
-    } else if (dailyMatch) {
-      itemName = dailyMatch[1];
-      intervalDays = snapInterval(1);
-    } else if (simpleMatch) {
-      itemName = simpleMatch[1];
-      intervalDays = 0;
-    } else {
-      itemName = lower;
-      intervalDays = 0;
+  // Local regex-based command parser, used only when the Gemini function is unreachable
+  const processVoiceCommandFallback = async (text) => {
+    const parsed = parseVoiceCommandFallback(text);
+    if (!parsed) {
+      setVoiceStatus("Couldn't recognize that command.");
+      return;
     }
-
-    itemName = itemName.replace(/^(to my list|on my list|to the list|on the list|to buy|some)\s+/, '');
-    itemName = itemName.replace(/\s+(on my list|to my list|on the list|to the list)$/, '');
-
-    if (itemName) {
-      const formattedName = itemName.charAt(0).toUpperCase() + itemName.slice(1);
-      addItemDirectly(formattedName, intervalDays, true);
-      setVoiceStatus(`Fallback Parsed: "${formattedName}" ${intervalDays > 0 ? `every ${intervalDays} days` : '(One-time)'}!`);
-      addNotification(`Added via Fallback: ${formattedName} ${intervalDays > 0 ? `(Recurrence: ${intervalDays}d)` : ''}`);
-    } else {
-      setVoiceStatus("Couldn't recognize fallback command.");
-    }
+    const { name, intervalDays } = parsed;
+    await addItemDirectly(name, intervalDays, true);
+    setVoiceStatus(`Offline parse: "${name}" ${intervalDays > 0 ? `every ${intervalDays} days` : '(one-time)'}`);
+    addNotification(`Added (offline parser): ${name} ${intervalDays > 0 ? `(every ${intervalDays}d)` : ''}`);
   };
 
-  // High-performance voice command parser using Firebase AI Logic (Gemini Developer API)
+  // Sends the transcript to Gemini through the interpretVoiceCommand Cloud Function
+  // and applies the structured result to the list.
   const processVoiceCommand = async (text) => {
     setIsGeminiParsing(true);
-    setVoiceStatus(`Gemini parsing voice command: "${text}"...`);
+    setVoiceStatus(`Gemini is interpreting: "${text}"...`);
+
+    let parsedItems;
+    try {
+      parsedItems = await interpretVoiceCommand(text, voiceLang);
+    } catch (err) {
+      console.warn("Gemini voice interpretation failed. Using the offline parser:", err);
+      await processVoiceCommandFallback(text);
+      setIsGeminiParsing(false);
+      return;
+    }
 
     try {
-      const prompt = `You are a helpful grocery assistant. Analyze the user's voice command transcript to add one or more grocery items to a list.
-Extract:
-1. The capitalized name of the item. Use the language matching the spoken query (e.g., "Baguette" or "Pain" if spoken in French, "Eggs" or "Milk" if spoken in English).
-2. The category (MUST be one of: "Produce", "Dairy & Eggs", "Bakery", "Meat & Seafood", "Pantry", "Household", "Other").
-3. The French store location where the item is typically bought (MUST be one of: "Primeur", "Boulangerie", "Boucherie", "Épicerie", "Supermarché"). Guidelines:
-   - "Primeur" (Greengrocer): fruits, vegetables, salad, fresh herbs, raw eggs.
-   - "Boulangerie" (Bakery): baguettes, croissants, breads, pastries.
-   - "Boucherie" (Butcher): meats, chicken, beef, steaks, pork, fish, seafood.
-   - "Épicerie" (Dry goods/Pantry): pasta, rice, dry beans, spices, flour, sugar, coffee, tea, olive oil, canned foods.
-   - "Supermarché" (Supermarket): dairy (milk, cheese, butter, cream, yogurt), household cleaners, paper towels, toilet paper, soap, shampoo, laundry detergent.
-4. The recurrence interval in days. Choose the closest standard interval from: 0, 3, 7, 14, 30. Use 0 if the user doesn't specify a recurrence (e.g. one-time item), or snap phrases like:
-   - "daily" or "every day" or "every 3 days" (or "tous les jours", "chaque jour") -> 3
-   - "weekly" or "every week" or "every 7 days" (or "toutes les semaines", "chaque semaine") -> 7
-   - "biweekly" or "every 2 weeks" or "every 14 days" (or "toutes les deux semaines") -> 14
-   - "monthly" or "every month" or "every 30 days" or "every 4 weeks" (or "tous les mois", "chaque mois") -> 30
-
-If the command lists multiple items (e.g. "add eggs and bread" or "ajoute des oeufs et du pain"), parse them as separate items in the array.
-Respond ONLY with a JSON array of objects. Example:
-[
-  {"name": "Organic Milk", "category": "Dairy & Eggs", "location": "Supermarché", "intervalDays": 7},
-  {"name": "Baguette", "category": "Bakery", "location": "Boulangerie", "intervalDays": 0}
-]
-
-User Voice Command: "${text}" (The command is transcribed using speech recognition configured for language: ${voiceLang === 'en-US' ? 'English' : 'French'}. Support English or French terms).`;
-
-      const result = await geminiModel.generateContent(prompt);
-      const response = await result.response;
-      const responseText = response.text();
-
-      let itemsArray = [];
-      try {
-        itemsArray = JSON.parse(responseText);
-      } catch (jsonErr) {
-        // In case the response has backticks or markdown JSON wrapper block despite responseMimeType
-        const match = responseText.match(/\[\s*\{.*\}\s*\]/s);
-        if (match) {
-          itemsArray = JSON.parse(match[0]);
-        } else {
-          throw jsonErr;
-        }
+      if (parsedItems.length === 0) {
+        setVoiceStatus(`Gemini didn't find any grocery items in "${text}". Try "add milk every 7 days".`);
+        return;
       }
 
-      if (Array.isArray(itemsArray) && itemsArray.length > 0) {
-        await Promise.all(itemsArray.map(async (item) => {
-          const snapped = snapInterval(item.intervalDays);
-          await addItemDirectly(item.name, snapped, true, item.category, item.location);
-        }));
+      await Promise.all(parsedItems.map((item) => {
+        // Gemini's categorisation feeds the same cache the manual add form uses
+        saveToCategoryMap(item.name.toLowerCase(), { category: item.category, location: item.location });
+        return addItemDirectly(item.name, snapInterval(item.intervalDays), true, item.category, item.location);
+      }));
 
-        const itemNamesStr = itemsArray.map(i => i.name).join(", ");
-        setVoiceStatus(`Successfully parsed: ${itemNamesStr}`);
-        addNotification(`Added via Gemini Voice: ${itemNamesStr}`);
-      } else {
-        throw new Error("Parsed result was not a non-empty array.");
-      }
-    } catch (err) {
-      console.warn("Gemini voice parser failed. Switching to regex fallback:", err);
-      processVoiceCommandFallback(text);
+      const summary = parsedItems
+        .map((i) => (i.intervalDays > 0 ? `${i.name} (every ${i.intervalDays}d)` : i.name))
+        .join(", ");
+      setVoiceStatus(`Gemini added: ${summary}`);
+      addNotification(`Added via Gemini Voice: ${summary}`);
     } finally {
       setIsGeminiParsing(false);
     }
@@ -401,7 +263,7 @@ User Voice Command: "${text}" (The command is transcribed using speech recogniti
   useEffect(() => {
     // Initialize Web Speech API if supported
     const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (SpeechRecognition) {
+    if (SpeechRecognition && !isBraveBrowser()) {
       const rec = new SpeechRecognition();
       rec.continuous = false;
       rec.interimResults = false;
@@ -424,15 +286,17 @@ User Voice Command: "${text}" (The command is transcribed using speech recogniti
         let friendlyMsg;
         
         if (errType === 'not-allowed') {
-          friendlyMsg = "Microphone permission denied. Open http://localhost:5174/ in a browser tab to allow access.";
+          friendlyMsg = "Microphone permission denied. Allow microphone access for this site in your browser settings, or type the command below.";
         } else if (errType === 'no-speech') {
           friendlyMsg = "No speech was detected. Click the microphone to try again.";
         } else if (errType === 'audio-capture') {
           friendlyMsg = "Microphone hardware capture failed. Check your connection or busy state.";
         } else if (errType === 'network') {
-          friendlyMsg = "Speech recognition network communication failed. Note: Web Speech API (Chrome/Safari) requires connection to speech recognition cloud servers. Please check your connection, run the app directly at http://localhost:5174/, or use the interactive Text Simulator below!";
+          friendlyMsg = isBraveBrowser()
+            ? BRAVE_VOICE_MESSAGE
+            : "Speech recognition needs a network connection in Chrome and Safari. Check your connection, or type the command below.";
         } else {
-          friendlyMsg = `Microphone access error (${errType}). If in a sandboxed preview, please open http://localhost:5174/ directly.`;
+          friendlyMsg = `Microphone error (${errType}). You can type the command below instead.`;
         }
         
         setVoiceStatus(friendlyMsg);
@@ -444,10 +308,6 @@ User Voice Command: "${text}" (The command is transcribed using speech recogniti
       };
 
       recognitionRef.current = rec;
-    } else {
-      setTimeout(() => {
-        setVoiceStatus('Web Speech API not natively supported on this browser context. Try opening http://localhost:5174/ in a standard browser tab.');
-      }, 0);
     }
   }, []);
 
@@ -512,20 +372,22 @@ User Voice Command: "${text}" (The command is transcribed using speech recogniti
       setVoiceResultText('');
       setVoiceStatus('Warming up Microphone...');
       if (!recognitionRef.current) {
-        setVoiceStatus('Web Speech API could not initialize. Try the interactive Text Simulator below!');
+        setVoiceStatus(isBraveBrowser()
+          ? BRAVE_VOICE_MESSAGE
+          : 'Voice input could not start in this browser. Type the command below instead.');
         return;
       }
       try {
         recognitionRef.current.start();
       } catch (e) {
         console.error("Failed to start voice recognition capture loop:", e);
-        setVoiceStatus('Microphone start failed. Make sure permissions are granted and open http://localhost:5174/ directly.');
+        setVoiceStatus('Microphone start failed. Check microphone permissions, or type the command below.');
         setIsVoiceActive(false);
       }
     }
   };
 
-  const handleManualVoiceSimulate = (text) => {
+  const handleTypedVoiceCommand = (text) => {
     if (!text || !text.trim()) return;
     setVoiceResultText(text);
     processVoiceCommand(text);
@@ -704,7 +566,7 @@ User Voice Command: "${text}" (The command is transcribed using speech recogniti
             toggleVoice={toggleVoice}
             voiceStatus={voiceStatus}
             voiceResultText={voiceResultText}
-            handleManualVoiceSimulate={handleManualVoiceSimulate}
+            handleTypedVoiceCommand={handleTypedVoiceCommand}
           />
         )}
 

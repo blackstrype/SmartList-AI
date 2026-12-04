@@ -2,6 +2,21 @@
   "firestore": {
     "rules": "firestore.rules"
   },
+  "functions": [
+    {
+      "source": "functions",
+      "codebase": "default",
+      "runtime": "nodejs24",
+      "ignore": [
+        "node_modules",
+        ".git",
+        "firebase-debug.log",
+        "firebase-debug.*.log",
+        "*.local",
+        "test"
+      ]
+    }
+  ],
   "hosting": {
     "public": "dist",
     "ignore": [
@@ -17,7 +32,11 @@
     ]
   },
   "auth": {
-    "authorizedDomains": ["localhost", "smartlist-ai-fc1d3.firebaseapp.com", "smartlist-ai-fc1d3.web.app"],
+    "authorizedDomains": [
+      "localhost",
+      "smartlist-ai-fc1d3.firebaseapp.com",
+      "smartlist-ai-fc1d3.web.app"
+    ],
     "providers": {
       "emailPassword": true,
       "googleSignIn": {
