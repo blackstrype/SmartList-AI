@@ -1,6 +1,6 @@
 # SmartList AI 🛒✨
 
-SmartList AI is a predictive, real-time grocery list assistant. It leverages Cloud Firestore for database persistence and features a simulation sandbox for voice commands, time travel, and store layout optimizations.
+SmartList AI is a predictive, real-time grocery list assistant. It stores your list in Cloud Firestore, understands spoken commands with Gemini, and brings recurring items back on schedule.
 
 ---
 
@@ -8,9 +8,10 @@ SmartList AI is a predictive, real-time grocery list assistant. It leverages Clo
 
 - **Real-Time Sync**: Synced continuously with Cloud Firestore. Add, toggle, edit, or delete items, and watch them update instantly across devices.
 - **Predictive Recurrence Engine**: Set item recurrences to standard intervals (3 days, 7 days, 14 days, or 30 days). Checked items automatically reappear on your list when their recurrence period elapses.
-- **Time Travel Simulator**: Test and verify recurrence behaviors by simulating the passage of time (e.g., advancing the calendar by +1, +3, or +7 days) to see items reappear automatically.
-- **Gemini Voice Interface Simulator**: Speak or type natural language inputs (e.g., *"add whole wheat bread every 7 days"* or *"put greek yogurt on the list"*) to dynamically parse items, categories, locations, and recurrence intervals.
-- **Cognitive Location Sorting**: Optimizes your shopping route by grouping and sorting grocery items dynamically by simulated shopping locations (Greengrocer/Primeur first, Bakery, Butcher, Dry Goods, Supermarket).
+- **Time Travel (testing tool)**: Fast-forward the calendar by +1, +3 or +7 days to check that recurring items come back when they should.
+- **Gemini Voice Commands**: Speak or type a command in English or French (e.g. *"add whole wheat bread every 7 days"* or *"ajoute une baguette tous les jours"*). The transcript goes to Gemini through a Cloud Function, which returns each item's name, category, shop and recurrence as structured JSON, and the app adds them to your list.
+- **AI Categorisation Cache**: Items you add by hand are categorised from a local cache first. Only unknown items are sent to Gemini, and the answer (along with anything Gemini categorised from a voice command) is cached so the same item never costs a second call.
+- **Location Sorting**: Orders your list by shop to shorten your route (Primeur first, then Boulangerie, Boucherie, Épicerie, Supermarché).
 - **Dismissible Alerts**: Modern toast notification system and a welcome guide equipped with timeout-fading and instant dismissal options.
 
 ---
@@ -21,6 +22,8 @@ SmartList AI is a predictive, real-time grocery list assistant. It leverages Clo
 - **Styling**: TailwindCSS 4 (via `@tailwindcss/vite`)
 - **Icons**: Lucide React
 - **Database**: Firebase (Cloud Firestore)
+- **Auth**: Firebase Authentication (Google, email, phone)
+- **AI**: Gemini via the `@google/genai` SDK, called only from Cloud Functions for Firebase (Node.js 24)
 
 ---
 
@@ -30,7 +33,7 @@ Follow these steps to run the application locally on your machine.
 
 ### 1. Prerequisites
 
-Make sure you have [Node.js](https://nodejs.org/) installed (LTS recommended).
+[Node.js](https://nodejs.org/) 24 or newer (see [.nvmrc](.nvmrc)) and the [Firebase CLI](https://firebase.google.com/docs/cli) (`npm install -g firebase-tools`).
 
 ### 2. Clone the Repository
 
@@ -87,6 +90,68 @@ npm run build
 ```
 
 The build output will be stored in the `/dist` folder, ready for deployment.
+
+### 7. Run the tests
+
+```bash
+npm test                     # React app (Vitest)
+npm test --prefix functions  # Cloud Functions (node:test)
+npm run lint
+```
+
+GitHub Actions runs all three on every pull request before building the preview.
+
+---
+
+## Gemini voice commands (Cloud Functions)
+
+Voice and AI categorisation run through two callable Cloud Functions in [`functions/`](functions):
+
+| Function | Input | Output |
+| --- | --- | --- |
+| `interpretVoiceCommand` | `{ transcript, lang }` (`lang` is `en-US` or `fr-FR`) | `{ items: [{ name, category, location, intervalDays }] }` |
+| `categorizeItem` | `{ name }` | `{ category, location }` |
+
+How it fits together:
+
+1. The browser turns speech into text with the Web Speech API (or you type the command).
+2. The app calls `interpretVoiceCommand` with the Firebase SDK, which attaches the signed-in user's ID token. Requests without a signed-in user are rejected with `unauthenticated`.
+3. The function asks Gemini for JSON that matches a fixed schema, then validates it: categories and shops must come from the app's lists, recurrence is snapped to 0, 3, 7, 14 or 30 days, and at most 10 items are returned.
+4. The app writes the items to Firestore and caches each item's category and shop locally.
+5. If the function can't be reached, a simple offline parser handles basic "add X every N days" commands so the list still works.
+
+The Gemini API key is stored in Cloud Secret Manager and is only read by the functions. It never ships to the browser.
+
+### Deploying the functions
+
+Cloud Functions need the project on the **Blaze** (pay as you go) plan.
+
+1. Create a Gemini API key in [Google AI Studio](https://aistudio.google.com/apikey).
+2. Store it as a secret (you'll be prompted to paste it):
+
+   ```bash
+   firebase functions:secrets:set GEMINI_API_KEY
+   ```
+
+3. Install and deploy:
+
+   ```bash
+   npm ci --prefix functions
+   firebase deploy --only functions
+   ```
+
+The model defaults to `gemini-3.6-flash`. To use another one, set `GEMINI_MODEL` in `functions/.env` (for example `GEMINI_MODEL=gemini-3.5-flash-lite`) and deploy again.
+
+The GitHub Actions workflows deploy **Hosting only**. Deploy the functions yourself whenever `functions/` changes.
+
+### Running the functions locally
+
+```bash
+echo "GEMINI_API_KEY=your-key" > functions/.secret.local
+firebase emulators:start --only functions
+# in another terminal
+VITE_USE_FUNCTIONS_EMULATOR=true npm run dev
+```
 
 ---
 

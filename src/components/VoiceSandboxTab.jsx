@@ -8,16 +8,16 @@ export default function VoiceSandboxTab({
   toggleVoice,
   voiceStatus,
   voiceResultText,
-  handleManualVoiceSimulate
+  handleTypedVoiceCommand
 }) {
   return (
     <div className="bg-white rounded-2xl border border-slate-200 p-6 md:p-8 shadow-sm space-y-6">
       
       <div className="text-center max-w-xl mx-auto space-y-2">
         <span className="bg-amber-100 text-amber-800 text-xs font-bold px-3 py-1 rounded-full uppercase tracking-wider">Voice Actions Interface</span>
-        <h2 className="text-2xl font-black text-slate-900">Hey Google / Gemini Simulator</h2>
+        <h2 className="text-2xl font-black text-slate-900">Gemini Voice Commands</h2>
         <p className="text-sm text-slate-500">
-          Test the voice functionality. Say a natural phrase (such as *"add chicken breasts every 4 days"*), or simulate typing the command below to watch our NLP parsing engine extract rules instantly.
+          Tap the mic and say something like "add whole wheat bread every 7 days", or type it below. Gemini works out the item, its category, which shop to buy it at, and how often it should come back.
         </p>
       </div>
 
@@ -80,7 +80,7 @@ export default function VoiceSandboxTab({
 
         {voiceResultText && (
           <div className="bg-white px-4 py-3 rounded-xl border border-slate-200 text-xs font-mono w-full text-center shadow-sm">
-            <span className="text-[10px] text-indigo-500 font-extrabold uppercase block mb-1">Raw Command Parsed:</span>
+            <span className="text-[10px] text-indigo-500 font-extrabold uppercase block mb-1">You said:</span>
             "{voiceResultText}"
           </div>
         )}
@@ -88,7 +88,7 @@ export default function VoiceSandboxTab({
         {/* Interactive Fallback Text Input Console */}
         <div className="w-full pt-4 border-t border-slate-200">
           <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-2 text-center">
-            Or Type Dynamic Voice Phrase Instead:
+            Or type the command instead:
           </label>
           <div className="flex gap-2">
             <input
@@ -98,7 +98,7 @@ export default function VoiceSandboxTab({
               disabled={isGeminiParsing}
               onKeyDown={(e) => {
                 if (e.key === 'Enter') {
-                  handleManualVoiceSimulate(e.target.value);
+                  handleTypedVoiceCommand(e.target.value);
                   e.target.value = '';
                 }
               }}
@@ -108,26 +108,26 @@ export default function VoiceSandboxTab({
               onClick={() => {
                 const inputEl = document.getElementById('manualVoiceInput');
                 if (inputEl && inputEl.value) {
-                  handleManualVoiceSimulate(inputEl.value);
+                  handleTypedVoiceCommand(inputEl.value);
                   inputEl.value = '';
                 }
               }}
               disabled={isGeminiParsing}
               className="bg-slate-900 hover:bg-slate-800 disabled:opacity-50 text-white px-4 py-2 rounded-xl text-xs font-bold transition duration-150 shadow-sm"
             >
-              Simulate
+              Send
             </button>
           </div>
         </div>
       </div>
 
-      {/* Quick Simulate Presets */}
+      {/* Example commands */}
       <div className="space-y-4 max-w-2xl mx-auto">
-        <h3 className="text-xs font-bold text-slate-500 uppercase tracking-widest text-center font-semibold">Simulated Preset Shortcuts (Click one to test)</h3>
+        <h3 className="text-xs font-bold text-slate-500 uppercase tracking-widest text-center font-semibold">Try an example</h3>
         
         <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
           <button
-            onClick={() => handleManualVoiceSimulate("Add organic milk every 7 days")}
+            onClick={() => handleTypedVoiceCommand("Add organic milk every 7 days")}
             disabled={isGeminiParsing}
             className="bg-white hover:bg-slate-50 disabled:opacity-55 p-3.5 rounded-xl border border-slate-200 hover:border-amber-400 text-left transition flex items-center gap-3"
           >
@@ -139,7 +139,7 @@ export default function VoiceSandboxTab({
           </button>
 
           <button
-            onClick={() => handleManualVoiceSimulate("Put baby spinach leaves on my list every 3 days")}
+            onClick={() => handleTypedVoiceCommand("Put baby spinach leaves on my list every 3 days")}
             disabled={isGeminiParsing}
             className="bg-white hover:bg-slate-50 disabled:opacity-55 p-3.5 rounded-xl border border-slate-200 hover:border-amber-400 text-left transition flex items-center gap-3"
           >
@@ -151,7 +151,7 @@ export default function VoiceSandboxTab({
           </button>
 
           <button
-            onClick={() => handleManualVoiceSimulate("Hey Google add whole wheat bread to the list")}
+            onClick={() => handleTypedVoiceCommand("Hey Google add whole wheat bread to the list")}
             disabled={isGeminiParsing}
             className="bg-white hover:bg-slate-50 disabled:opacity-55 p-3.5 rounded-xl border border-slate-200 hover:border-amber-400 text-left transition flex items-center gap-3"
           >
@@ -163,7 +163,7 @@ export default function VoiceSandboxTab({
           </button>
 
           <button
-            onClick={() => handleManualVoiceSimulate("Remind me to buy paper towels weekly")}
+            onClick={() => handleTypedVoiceCommand("Remind me to buy paper towels weekly")}
             disabled={isGeminiParsing}
             className="bg-white hover:bg-slate-50 disabled:opacity-55 p-3.5 rounded-xl border border-slate-200 hover:border-amber-400 text-left transition flex items-center gap-3"
           >

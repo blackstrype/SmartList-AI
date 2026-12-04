@@ -31,7 +31,7 @@ export default function Navbar({ activeTab, setActiveTab, user }) {
           className={`px-4 py-2 rounded-lg text-sm font-semibold transition flex items-center gap-2 ${activeTab === 'voice' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900'}`}
         >
           <Mic className="w-4 h-4 text-amber-500" />
-          <span className="hidden sm:inline">Voice / Gemini Sandbox</span>
+          <span className="hidden sm:inline">Gemini Voice</span>
         </button>
         <button 
           onClick={() => setActiveTab('analytics')}

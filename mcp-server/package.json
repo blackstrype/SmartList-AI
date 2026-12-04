@@ -4,6 +4,9 @@
   "description": "Model Context Protocol server for SmartList AI grocery list integration",
   "main": "index.js",
   "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
   "scripts": {
     "start": "node index.js"
   },
