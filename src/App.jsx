@@ -208,15 +208,16 @@ export default function App() {
     addNotification(`Added (offline parser): ${name} ${intervalDays > 0 ? `(every ${intervalDays}d)` : ''}`);
   };
 
-  // Sends the transcript to Gemini through the interpretVoiceCommand Cloud Function
-  // and applies the structured result to the list.
+  // Sends the transcript to the interpretVoiceCommand Cloud Function, which parses
+  // it with Gemini and adds the items to this user's list in Firestore. The
+  // Firestore listener above then shows them.
   const processVoiceCommand = async (text) => {
     setIsGeminiParsing(true);
     setVoiceStatus(`Gemini is interpreting: "${text}"...`);
 
     let parsedItems;
     try {
-      parsedItems = await interpretVoiceCommand(text, voiceLang);
+      parsedItems = await interpretVoiceCommand(text, voiceLang, getCurrentAppTime());
     } catch (err) {
       console.warn("Gemini voice interpretation failed. Using the offline parser:", err);
       await processVoiceCommandFallback(text);
@@ -230,11 +231,10 @@ export default function App() {
         return;
       }
 
-      await Promise.all(parsedItems.map((item) => {
-        // Gemini's categorisation feeds the same cache the manual add form uses
+      // Gemini's categorisation feeds the same cache the manual add form uses
+      parsedItems.forEach((item) => {
         saveToCategoryMap(item.name.toLowerCase(), { category: item.category, location: item.location });
-        return addItemDirectly(item.name, snapInterval(item.intervalDays), true, item.category, item.location);
-      }));
+      });
 
       const summary = parsedItems
         .map((i) => (i.intervalDays > 0 ? `${i.name} (every ${i.intervalDays}d)` : i.name))

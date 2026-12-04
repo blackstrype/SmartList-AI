@@ -6,14 +6,20 @@ import { VOICE_RESPONSE_SCHEMA, CATEGORY_RESPONSE_SCHEMA } from '../lib/interpre
 const signedIn = { uid: 'user-1' };
 const quietLogger = { info() {}, error() {} };
 
-function fakeModel(reply) {
+function fakeModel(reply, { saveError } = {}) {
   const calls = [];
+  const saved = [];
   const generateJson = async (args) => {
     calls.push(args);
     if (reply instanceof Error) throw reply;
     return typeof reply === 'string' ? reply : JSON.stringify(reply);
   };
-  return { generateJson, calls, logger: quietLogger };
+  const saveItems = async (docs) => {
+    if (saveError) throw saveError;
+    saved.push(...docs);
+    return docs.map((_, i) => `doc-${saved.length - docs.length + i}`);
+  };
+  return { generateJson, saveItems, calls, saved, logger: quietLogger };
 }
 
 async function rejectsWithCode(promise, code) {
@@ -40,17 +46,30 @@ test('interpretVoiceCommand validates the transcript', async () => {
   assert.equal(model.calls.length, 0);
 });
 
-test('interpretVoiceCommand returns structured items from Gemini', async () => {
+test('interpretVoiceCommand adds the parsed items to the caller\'s list', async () => {
   const model = fakeModel({
     items: [{ name: 'Whole Wheat Bread', category: 'Bakery', location: 'Boulangerie', intervalDays: 7 }],
   });
+  const now = 1_780_000_000_000;
   const result = await handleInterpretVoiceCommand(
-    { auth: signedIn, data: { transcript: 'add whole wheat bread every 7 days', lang: 'en-US' } },
+    { auth: signedIn, data: { transcript: 'add whole wheat bread every 7 days', lang: 'en-US', now } },
     model,
   );
   assert.deepEqual(result, {
-    items: [{ name: 'Whole Wheat Bread', category: 'Bakery', location: 'Boulangerie', intervalDays: 7 }],
+    items: [{ id: 'doc-0', name: 'Whole Wheat Bread', category: 'Bakery', location: 'Boulangerie', intervalDays: 7 }],
   });
+  assert.deepEqual(model.saved, [{
+    name: 'Whole Wheat Bread',
+    checked: false,
+    category: 'Bakery',
+    location: 'Boulangerie',
+    frequencyCount: 2,
+    intervalDays: 7,
+    lastAdded: now,
+    autoAdded: true,
+    createdAt: now,
+    userId: 'user-1',
+  }]);
   assert.equal(model.calls.length, 1);
   assert.equal(model.calls[0].schema, VOICE_RESPONSE_SCHEMA);
   assert.match(model.calls[0].prompt, /add whole wheat bread every 7 days/);
@@ -71,6 +90,28 @@ test('interpretVoiceCommand maps model failures to callable errors', async () =>
     handleInterpretVoiceCommand({ auth: signedIn, data: { transcript: 'add milk' } }, fakeModel('not json')),
     'internal',
   );
+});
+
+test('interpretVoiceCommand saves nothing when Gemini finds no items', async () => {
+  const model = fakeModel({ items: [] });
+  const result = await handleInterpretVoiceCommand({ auth: signedIn, data: { transcript: 'what time is it' } }, model);
+  assert.deepEqual(result, { items: [] });
+  assert.equal(model.saved.length, 0);
+});
+
+test('interpretVoiceCommand uses the server clock for a bogus client time', async () => {
+  const model = fakeModel({ items: [{ name: 'Milk', category: 'Dairy & Eggs', location: 'Supermarché', intervalDays: 0 }] });
+  const before = Date.now();
+  await handleInterpretVoiceCommand({ auth: signedIn, data: { transcript: 'add milk', now: 'soon' } }, model);
+  assert.ok(model.saved[0].createdAt >= before && model.saved[0].createdAt <= Date.now());
+});
+
+test('interpretVoiceCommand reports a Firestore failure', async () => {
+  const model = fakeModel(
+    { items: [{ name: 'Milk', category: 'Dairy & Eggs', location: 'Supermarché', intervalDays: 0 }] },
+    { saveError: new Error('PERMISSION_DENIED') },
+  );
+  await rejectsWithCode(handleInterpretVoiceCommand({ auth: signedIn, data: { transcript: 'add milk' } }, model), 'internal');
 });
 
 test('categorizeItem requires sign-in and returns a category and location', async () => {

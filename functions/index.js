@@ -2,6 +2,8 @@ import { onCall } from 'firebase-functions/v2/https';
 import { defineSecret, defineString } from 'firebase-functions/params';
 import { logger } from 'firebase-functions';
 import { GoogleGenAI } from '@google/genai';
+import { initializeApp } from 'firebase-admin/app';
+import { getFirestore } from 'firebase-admin/firestore';
 import { handleInterpretVoiceCommand, handleCategorizeItem } from './lib/handlers.js';
 
 // The Gemini API key lives in Cloud Secret Manager and is only ever read here,
@@ -36,7 +38,23 @@ async function generateJson({ prompt, schema }) {
   return response.text;
 }
 
-const deps = { generateJson, logger };
+initializeApp();
+
+// Writes run with admin rights, so every document carries the caller's uid
+// (set in handlers.js from request.auth, never from client data).
+async function saveItems(docs) {
+  const db = getFirestore();
+  const batch = db.batch();
+  const refs = docs.map((doc) => {
+    const ref = db.collection('items').doc();
+    batch.set(ref, doc);
+    return ref;
+  });
+  await batch.commit();
+  return refs.map((ref) => ref.id);
+}
+
+const deps = { generateJson, saveItems, logger };
 
 // Callable functions reject requests without a valid Firebase Auth ID token
 // inside the handlers (request.auth is only set for signed-in users).

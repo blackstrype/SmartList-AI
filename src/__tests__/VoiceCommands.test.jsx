@@ -48,30 +48,19 @@ describe('Gemini voice commands', () => {
     firestore.addDoc.mockResolvedValue({ id: 'new' });
   });
 
-  it('sends the transcript to the function and applies the structured result', async () => {
+  it('sends the transcript to the function, which adds the items server-side', async () => {
     interpretVoiceCommand.mockResolvedValueOnce([
-      { name: 'Whole Wheat Bread', category: 'Bakery', location: 'Boulangerie', intervalDays: 7 },
+      { id: 'abc', name: 'Whole Wheat Bread', category: 'Bakery', location: 'Boulangerie', intervalDays: 7 },
     ]);
 
     render(<App />);
     sendTypedCommand('add whole wheat bread every 7 days');
 
-    await waitFor(() => expect(firestore.addDoc).toHaveBeenCalledTimes(1));
-    expect(interpretVoiceCommand).toHaveBeenCalledWith('add whole wheat bread every 7 days', 'en-US');
-
-    const saved = firestore.addDoc.mock.calls[0][1];
-    expect(saved).toMatchObject({
-      name: 'Whole Wheat Bread',
-      category: 'Bakery',
-      location: 'Boulangerie',
-      intervalDays: 7,
-      checked: false,
-      autoAdded: true,
-      userId: 'test-user-id',
-    });
-    // Gemini already categorised it, so no second AI call is made
-    expect(categorizeItem).not.toHaveBeenCalled();
     expect(await screen.findByText(/Gemini added: Whole Wheat Bread \(every 7d\)/)).toBeInTheDocument();
+    expect(interpretVoiceCommand).toHaveBeenCalledWith('add whole wheat bread every 7 days', 'en-US', expect.any(Number));
+    // The function wrote the item; the app must not add a duplicate or call Gemini again
+    expect(firestore.addDoc).not.toHaveBeenCalled();
+    expect(categorizeItem).not.toHaveBeenCalled();
   });
 
   it('adds every item from a multi-item command and passes the chosen language', async () => {
@@ -85,10 +74,8 @@ describe('Gemini voice commands', () => {
     fireEvent.click(screen.getByRole('button', { name: /FR/ }));
     sendTypedCommand('ajoute des oeufs et une baguette tous les jours');
 
-    await waitFor(() => expect(firestore.addDoc).toHaveBeenCalledTimes(2));
-    expect(interpretVoiceCommand).toHaveBeenCalledWith('ajoute des oeufs et une baguette tous les jours', 'fr-FR');
-    const names = firestore.addDoc.mock.calls.map((c) => c[1].name).sort();
-    expect(names).toEqual(['Baguette', 'Œufs']);
+    expect(await screen.findByText(/Gemini added: Œufs, Baguette \(every 3d\)/)).toBeInTheDocument();
+    expect(interpretVoiceCommand).toHaveBeenCalledWith('ajoute des oeufs et une baguette tous les jours', 'fr-FR', expect.any(Number));
   });
 
   it('caches Gemini categories so a later manual add skips the AI call', async () => {
@@ -98,15 +85,15 @@ describe('Gemini voice commands', () => {
 
     render(<App />);
     sendTypedCommand('add kombucha every two weeks');
-    await waitFor(() => expect(firestore.addDoc).toHaveBeenCalledTimes(1));
+    await screen.findByText(/Gemini added: Kombucha/);
 
     fireEvent.click(screen.getByRole('button', { name: /Active List/i }));
     fireEvent.change(screen.getByPlaceholderText(/e.g. Almond Milk/i), { target: { value: 'Kombucha' } });
     fireEvent.click(screen.getByRole('button', { name: /Add to Shopping List/i }));
 
-    await waitFor(() => expect(firestore.addDoc).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(firestore.addDoc).toHaveBeenCalledTimes(1));
     expect(categorizeItem).not.toHaveBeenCalled();
-    expect(firestore.addDoc.mock.calls[1][1]).toMatchObject({ category: 'Pantry', location: 'Épicerie' });
+    expect(firestore.addDoc.mock.calls[0][1]).toMatchObject({ category: 'Pantry', location: 'Épicerie' });
   });
 
   it('falls back to the offline parser when the function fails', async () => {
