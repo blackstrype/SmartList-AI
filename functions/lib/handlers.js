@@ -80,7 +80,7 @@ export async function handleInterpretVoiceCommand(request, { generateJson, saveI
     }
   }
 
-  logger?.info?.('Interpreted voice command', { uid, lang, itemCount: docs.length });
+  logger?.info?.('Interpreted voice command', { uid, lang, itemCount: docs.length, items: docs.map((d) => d.name) });
   return {
     items: docs.map((doc, i) => ({
       id: ids[i],
