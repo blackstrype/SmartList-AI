@@ -27,6 +27,53 @@ SmartList AI is a predictive, real-time grocery list assistant. It stores your l
 
 ---
 
+## Architecture
+
+A snapshot of how the pieces fit together (December 2026; expect it to change). An interactive version with step-by-step routes is kept as the [architecture map](https://claude.ai/artifact/7t2uADH6kJpvUFRPx3YL9T).
+
+```mermaid
+flowchart LR
+  subgraph Devices["Your devices"]
+    Web["Web app (React, in the browser)"]
+    Claude["Claude Desktop"] -->|tool calls, stdio| MCP["MCP server (Node, local)"]
+  end
+  subgraph Firebase["Firebase project smartlist-ai-fc1d3"]
+    Hosting["Hosting"]
+    Auth["Auth"]
+    Fn["Cloud Functions<br/>interpretVoiceCommand<br/>categorizeItem"]
+    FS[("Firestore: items")]
+    Secret["Secret Manager<br/>GEMINI_API_KEY"]
+  end
+  Gemini["Gemini API"]
+  GH["GitHub Actions"]
+
+  Hosting -->|serves the app| Web
+  Web <-->|sign in| Auth
+  MCP <-->|sign in as you| Auth
+  Web -->|callable + ID token| Fn
+  MCP -->|categorizeItem| Fn
+  Web <-->|live listener + direct writes| FS
+  MCP <-->|reads/writes, same rules| FS
+  Fn -->|writes voice items| FS
+  Secret --> Fn
+  Fn <-->|prompt + JSON schema| Gemini
+  GH -->|deploy dist/| Hosting
+  GH -->|deploy if functions/ changed| Fn
+```
+
+| Piece | What it does | Main files |
+| --- | --- | --- |
+| Web app | Sign-in, the list, Voice and Analytics tabs. Holds most logic: adds, ticks, edits and deletes items by writing to Firestore directly, sorts by shop, and runs Time Travel (the only code that re-adds recurring items today). | `src/App.jsx`, `src/components/`, `src/services/ai.js` |
+| Firebase Hosting | Serves the built app (`dist/`); runs no code. | `firebase.json` |
+| Firebase Auth | Google, email and phone sign-in. Its ID token is checked by the Firestore rules and the functions. | `src/firebase.js`, `src/components/Login.jsx` |
+| Firestore | One `items` collection; each document carries a `userId`, and the rules only let you touch your own. | `firestore.rules` |
+| Cloud Functions | The only server API, and the only place Gemini is called. `interpretVoiceCommand` turns a transcript into items and saves them; `categorizeItem` returns a category and shop for one name. | `functions/index.js`, `functions/lib/` |
+| Gemini + Secret Manager | Gemini answers in a fixed JSON schema; the key never leaves the server. | `functions/lib/interpret.js`, `functions/.env` |
+| MCP server | Lets Claude Desktop read and edit your list. Signs in as you, so the same rules apply, and shares the item builder `functions/lib/items.js`. | `mcp-server/` |
+| GitHub Actions | PRs: lint, test, build, preview link. Merges to `main`: deploy functions (when changed), then Hosting. | `.github/workflows/` |
+
+---
+
 ## Local Setup & Development
 
 Follow these steps to run the application locally on your machine.
