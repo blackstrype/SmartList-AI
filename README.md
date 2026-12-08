@@ -175,6 +175,17 @@ VITE_USE_FUNCTIONS_EMULATOR=true npm run dev
 
 ---
 
+## Working with AI agents
+
+This repo is set up for a team of AI coding agents (Claude, Gemini, opencode with Venice) using spec-driven development with [GitHub Spec Kit](https://github.github.com/spec-kit/):
+
+- [AGENTS.md](AGENTS.md) is the briefing every agent reads (`CLAUDE.md` and `GEMINI.md` point to it).
+- [The constitution](.specify/memory/constitution.md) holds the rules no agent breaks.
+- Feature specs live in [specs/](specs); vision, architecture and decisions in [docs/](docs).
+- Agents work one task per pull request. Merging to `main` deploys, so only Scott merges.
+
+---
+
 ## Database Initialization & Security
 
 - **Auto-Seeding**: When the application runs for the first time with an empty Firestore database, it automatically seeds default items (Milk, Bread, Bananas, Yogurt, etc.) with pre-configured recurrence properties.
