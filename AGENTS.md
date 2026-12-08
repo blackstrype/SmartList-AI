@@ -17,7 +17,8 @@ Settled decisions: [docs/decisions.md](docs/decisions.md).
    and go straight to an issue.
 2. **One task, one branch, one pull request.** Plan and tasks live next to the spec (`plan.md`, `tasks.md`),
    made with the spec-kit commands (`/speckit-plan`, `/speckit-tasks` in Claude; `/speckit.plan`, `/speckit.tasks`
-   in Gemini CLI and opencode).
+   in Gemini CLI and opencode). For a spec written by hand (like 001 to 004), tell the scripts which one you mean:
+   `SPECIFY_FEATURE_DIRECTORY=specs/NNN-name` (the "current feature" file `.specify/feature.json` is not committed).
 3. **Every PR** fills in the PR template: a plain-English summary for a non-expert, the spec it implements,
    tests added, and the Firebase preview link that GitHub posts on the PR.
 4. **Review by a different model** than the one that wrote the code, as PR comments.
