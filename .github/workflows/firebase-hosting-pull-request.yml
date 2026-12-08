@@ -24,6 +24,7 @@ jobs:
       - run: npm run lint
       - run: npm test
       - run: npm ci --prefix functions && npm test --prefix functions
+      - run: npm ci --prefix mcp-server && npm test --prefix mcp-server
       - run: npm run build
       - uses: FirebaseExtended/action-hosting-deploy@v0
         with:
